@@ -139,6 +139,21 @@ main{max-width:1600px;margin:0 auto;padding:18px 16px 120px}
 .mini{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
 
 /* 別の端末で続ける */
+/* 提出状況（主催の画面だけ） */
+#status{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:0 0 14px;max-width:760px}
+#status summary{cursor:pointer;font-weight:700;font-size:15px;line-height:1.6}
+#status table{border-collapse:collapse;width:100%;margin-top:10px;font-size:14px}
+#status th{font-size:12px;color:var(--muted);text-align:left;font-weight:700;padding:4px 8px}
+#status td{border-top:1px solid var(--line);padding:8px;vertical-align:top}
+#status td:first-child{font-weight:700}
+#status .ss{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+#status .ss.ok{background:#2e7d32;color:#fff}
+#status .ss.part{background:#f2c14e;color:#3a2a00}
+#status .ss.no{border:1px solid var(--rec);color:var(--rec)}
+#status .sd{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+#status .sfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+#status .sfoot .hint{margin:0}
+@media (max-width:640px){#status{padding:10px 12px}#status th,#status td{padding:6px 4px}}
 .hobox{background:var(--card);border-radius:16px;max-width:440px;width:100%;max-height:92vh;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
 .hobox h2{font-family:'Yusei Magic',sans-serif;font-weight:400;font-size:20px;margin:0}
 .hobox section{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
@@ -256,6 +271,11 @@ main{max-width:1600px;margin:0 auto;padding:18px 16px 120px}
 </header>
 
 <main>
+  <details id="status" open hidden>
+    <summary id="stHead">提出状況を読んでいます…</summary>
+    <div id="stBody"></div>
+    <div class="sfoot"><p class="hint" id="stNote"></p><button class="mini" id="stReload" type="button">最新にする</button></div>
+  </details>
   <div class="grid" id="grid"></div>
   <section id="commentArea" hidden></section>
   <p class="hint" id="empty" hidden>条件に合う作品がありません。</p>
@@ -1072,6 +1092,7 @@ $("btnSend").onclick = async () => {
     if (!d || !d.ok) { alertBar("送れませんでした" + (d && d.error ? "（" + d.error + "）" : "") + "。「コピー」して運営に送ってください"); return; }
     save("sent:" + head, d.at);
     alertBar(`送りました（${d.at}）`);
+    loadStatus();
   } finally {
     btn.disabled = false; btn.textContent = "運営に送る";
   }
@@ -1138,6 +1159,73 @@ $("voteToggle").onclick = () => setMode(voteMode ? "select" : "vote");
 // 一言コメント：賞が決まった（prize_key が入った）ときだけボタンが出る
 $("cmtToggle").hidden = !HAS_PRIZE;
 $("cmtToggle").onclick = () => setMode(commentMode ? "select" : "comment");
+
+/* ---- 提出状況（主催の画面 #host だけ）----
+   だれが送り終わったかを受け取り口（C.sendUrl?status=1）から読む。点数や選んだ作品は返ってこない */
+let stBusy = false;
+async function loadStatus(){
+  if (!isHost() || !SEND_URL || stBusy) return;
+  stBusy = true;
+  $("status").hidden = false;
+  $("stReload").disabled = true; $("stReload").textContent = "読んでいます…";
+  try {
+    const d = await (await fetch(SEND_URL + (SEND_URL.includes("?") ? "&" : "?") + "status=1&t=" + Date.now())).json();
+    if (!d || !Array.isArray(d.status)) throw new Error("status なし");
+    renderStatus(d.status);
+  } catch(_) {
+    // 前に読めた表が残っていると、古い状況を今のものと見まちがえるので消す
+    $("stHead").textContent = "提出状況を読めませんでした";
+    $("stBody").innerHTML = "";
+    $("stNote").textContent = "少し待って「最新にする」を押してください。直らないときは運営に知らせてください。";
+  } finally {
+    stBusy = false;
+    $("stReload").disabled = false; $("stReload").textContent = "最新にする";
+  }
+}
+function renderStatus(rows){
+  const get = (j, kind) => rows.find(r => r.judge === j && r.kind === kind);
+  const total = ENTRIES.filter(e => e.inPool).length;
+  const noPick = C.noPick || [];
+  const cell = (cls, word, sub) => `<span class="ss ${cls}">${word}</span><span class="sd">${escapeHtml(sub)}</span>`;
+  // 一次審査：選ぶ人は「点数と担当の賞」、選ばない人（主催）は「担当の賞」を見る
+  const first = j => {
+    const r = get(j, "選出"), aw = ((C.awards || {})[j] || []).map(a => a.label);
+    const lack = aw.filter(l => !r || !(r.awards || []).includes(l));
+    if (noPick.includes(j)) {
+      if (!aw.length) return {done: true, html: "—"};
+      return lack.length ? {done: false, html: cell("no", "まだ", lack.join("・"))}
+                         : {done: true, html: cell("ok", "✓ 送信済み", `${aw.join("・")} ${r.at}`)};
+    }
+    if (!r || !r.n) return {done: false, html: cell("no", "まだ", "")};
+    const done = r.n >= MIN_PICK && r.n <= MAX_PICK && !lack.length;
+    return {done, html: done ? cell("ok", "✓ 送信済み", `${r.n}点 ${r.at}`)
+      : cell("part", "途中", `${r.n}点${lack.length ? "・" + lack.join("・") + "がまだ" : ""} ${r.at}`)};
+  };
+  // 二次審査：今の候補の数ぜんぶに点がついているか（候補を作り直したあとは、送り直すまで「途中」になる）
+  const second = j => {
+    const r = get(j, "二次審査");
+    if (!r || !r.n) return {done: false, html: cell("no", "まだ", "")};
+    const done = r.n === total && r.of === total;
+    return {done, html: cell(done ? "ok" : "part", done ? "✓ 送信済み" : "途中", `${r.n} / ${total}作品 ${r.at}`)};
+  };
+  const list = JUDGES.map(j => ({j, a: first(j), b: second(j)}));
+  const round2 = SCORE && total > 0;
+  const who = round2 ? list : list.filter(x => !noPick.includes(x.j));
+  const key = round2 ? "b" : "a";
+  const yet = who.filter(x => !x[key].done).map(x => x.j);
+  // 点がそろっても主催の賞が残っていれば、見出しにも出す
+  const left = round2 ? list.filter(x => noPick.includes(x.j) && !x.a.done).flatMap(x => C.awards[x.j].map(w => w.label)) : [];
+  $("stHead").textContent = `${round2 ? "二次審査" : "一次審査"} ${who.length - yet.length} / ${who.length}人 送信済み`
+    + (yet.length ? `　まだ：${yet.join("・")}` : left.length ? "" : "　全員そろいました！")
+    + (left.length ? `／${left.join("・")}はまだ` : "");
+  $("stBody").innerHTML = `<table><thead><tr><th>審査員</th><th>一次審査</th>${round2 ? "<th>二次審査</th>" : ""}</tr></thead><tbody>`
+    + list.map(x => `<tr><td>${escapeHtml(x.j)}</td><td>${x.a.html}</td>${round2 ? `<td>${x.b.html}</td>` : ""}</tr>`).join("") + "</tbody></table>";
+  const v = get(HOST_JUDGE, "判定"), now = new Date();
+  $("stNote").textContent = (v ? `判定：${v.at} に送信済み` : "判定：まだ送っていません（外す作品などがなければ、送らなくて大丈夫です）")
+    + `／${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} 時点`;
+}
+$("stReload").onclick = loadStatus;
+loadStatus();
 
 // ライト／ダークの切り替え
 const isDark = () => (document.documentElement.dataset.theme
