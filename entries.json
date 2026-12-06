@@ -191,7 +191,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2115579371088228363",
@@ -215,7 +216,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2115639866482638982",
@@ -236,7 +238,8 @@
   "found_via": [
    "quotes",
    "search"
-  ]
+  ],
+  "prize_key": "special3"
  },
  {
   "id": "2115965086741496205",
@@ -258,7 +261,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "grand"
  },
  {
   "id": "2115990059753324992",
@@ -304,7 +308,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2116290297365922293",
@@ -371,7 +376,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2117732435714777289",
@@ -431,7 +437,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "honorable"
  },
  {
   "id": "2117937323660996990",
@@ -476,7 +483,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "honorable"
  },
  {
   "id": "2118615309469012107",
@@ -515,7 +523,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2118901253614817426",
@@ -667,7 +676,8 @@
   "found_via": [
    "quotes",
    "search"
-  ]
+  ],
+  "prize_key": "special2"
  },
  {
   "id": "2122781829724070215",
@@ -754,7 +764,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "honorable"
  },
  {
   "id": "2124337951698280716",
@@ -777,7 +788,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "excellent"
  },
  {
   "id": "2124358444811796917",
@@ -912,7 +924,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "honorable"
  },
  {
   "id": "2124808947651772769",
@@ -956,7 +969,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "excellent"
  },
  {
   "id": "2124866594333769810",
@@ -999,7 +1013,8 @@
   "found_via": [
    "quotes",
    "search"
-  ]
+  ],
+  "prize_key": "special"
  },
  {
   "id": "2125067627005681845",
@@ -1023,7 +1038,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "excellent"
  },
  {
   "id": "2125135004351291835",
@@ -1070,7 +1086,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2125213025456263462",
@@ -1092,7 +1109,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "selected"
  },
  {
   "id": "2125232562289426519",
@@ -1115,7 +1133,8 @@
    "quotes",
    "search"
   ],
-  "vote_pool": true
+  "vote_pool": true,
+  "prize_key": "honorable"
  },
  {
   "id": "2125234629347279213",
