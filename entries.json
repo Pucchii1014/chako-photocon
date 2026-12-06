@@ -217,7 +217,7 @@
    "search"
   ],
   "vote_pool": true,
-  "prize_key": "selected"
+  "prize_key": "special5"
  },
  {
   "id": "2115639866482638982",
@@ -309,7 +309,7 @@
    "search"
   ],
   "vote_pool": true,
-  "prize_key": "selected"
+  "prize_key": "special6"
  },
  {
   "id": "2116290297365922293",
@@ -524,7 +524,7 @@
    "search"
   ],
   "vote_pool": true,
-  "prize_key": "selected"
+  "prize_key": "special4"
  },
  {
   "id": "2118901253614817426",
