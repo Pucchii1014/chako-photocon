@@ -68,6 +68,21 @@ h1 .sub{font-family:'Zen Kaku Gothic New';font-weight:500;font-size:13px;color:v
 .rrow .racts button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;white-space:nowrap;color:var(--ink)}
 .rrow .racts button[aria-pressed="true"]{background:#f2c14e;border-color:#f2c14e;color:#3a2a00}
 .rrow.out{opacity:.65}
+/* 同点：2作品を並べて「どちらにしますか」 */
+#resultArea .rnote.tie .tiepick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 4px}
+.tiecard{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.tiecard img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000;cursor:pointer;display:block}
+.tiecard .rau{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.tiecard .rau a{color:var(--ink)}
+.tiecard button{width:100%;padding:9px 8px;border-radius:999px;font-weight:900;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tiecard.on{border-color:#f2c14e;box-shadow:0 0 0 2px #f2c14e}
+.tiecard.on button{background:#f2c14e;border-color:#f2c14e;color:#3a2a00}
+/* 決まった結果（みんなの画面）：点数・順位は出さない */
+.rrow.pub{grid-template-columns:120px 1fr}
+.rrow.pub img{width:120px;height:90px}
+.rrow.pub .rpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#resultArea .rcount{font-size:13px;color:var(--muted)}
+@media (max-width:640px){.rrow.pub{grid-template-columns:88px 1fr}.rrow.pub img{width:88px;height:66px}}
 @media (max-width:640px){.rrow{grid-template-columns:24px 64px 1fr;gap:8px;padding:8px}.rrow img{width:64px;height:48px}.rrow .racts{grid-column:2 / -1;flex-direction:row;justify-content:flex-start}}
 .cmt{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow)}
 .cmt img{width:100%;border-radius:10px;display:block;background:#000}
@@ -409,7 +424,8 @@ const CONTEST = {
   maxPick: 10,
   noPick: ["ちゃこ"],                           // 一次審査で選ばない人（見る・キープ・担当の賞は使える）
   awards: {                                    // 選ぶ点数とは別に、その人だけが持つ賞。needsPick は選んだ作品の中から選ぶもの
-    "ちゃこ": [{key: "special", label: "主催特別賞", short: "特別賞"}],
+    // 主催特別賞は3枠【本人確認済 12/6 ぷっちーさん：ちゃこさんから「特別賞の枠を3枠に増やしてほしい」】。1つ目の名前は送った分と合わせるため「主催特別賞」のまま
+    "ちゃこ": [{key: "special", label: "主催特別賞", short: "特別賞"}, {key: "special2", label: "主催特別賞2", short: "特別賞2"}, {key: "special3", label: "主催特別賞3", short: "特別賞3"}],
     "あきなき": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}],
     "相川お手上げ": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}],
     "ぷっちー": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}]
@@ -424,7 +440,7 @@ const CONTEST = {
   sendUrl: "https://script.google.com/macros/s/AKfycby9MHADAUoxvo08KyNHScgvqOByTVb-uTqcx0eDNaTZGhnQANOgNxt9WvCtbonS2kYQHA/exec",
   prizeSlots: {grand: 1, excellent: 3, honorable: 5},   // 最優秀・優秀・佳作の数
   excludeAccounts: ["GumuGoomy"],              // この人の投稿は審査外（主催）。審査員の応募の扱いは【未定】
-  prizes: "最優秀賞1（BOOTHギフト3000円）／優秀賞3（2000円）／佳作5（1000円）／主催特別賞（1000円）"
+  prizes: "最優秀賞1（BOOTHギフト3000円）／優秀賞3（2000円）／佳作5（1000円）／主催特別賞3（12/6に1→3枠。金額は主催に確認）"
 };
 if (typeof module !== "undefined") module.exports = CONTEST; else window.CONTEST = CONTEST;
 </script>
@@ -534,12 +550,15 @@ function toggleKeep(id){
   if ($("modal").dataset.open === "1") fillModal();
 }
 const myAwards = () => AWARDS[judge] || [];
+const isSpKey = k => /^special/.test(k || "");   // 主催特別賞の枠（special・special2・special3）
 // この作品に出す「担当の賞」のボタン（イチオシなど needsPick の賞は、選んだ作品にだけ出す）
 function awardsFor(e){ return myAwards().filter(a => !a.needsPick || picks[e.id]); }
 function awardOf(e){ return myAwards().find(a => awards[a.key] === e.id) || null; }
 function toggleAward(key, id){
   awards[key] = awards[key] === id ? undefined : id;
   if (!awards[key]) delete awards[key];
+  // 同じ作品を2つの枠に入れない（主催特別賞が3枠あるため）
+  else myAwards().forEach(a => { if (a.key !== key && awards[a.key] === id) delete awards[a.key]; });
   save("awards:" + judge, awards);
   render();
   if ($("modal").dataset.open === "1") fillModal();
@@ -786,9 +805,9 @@ function alertBar(msg){ const s = $("pickState"); const old = s.textContent; s.t
 
 function renderBar(){
   if (resultMode) {
-    const sp = myAwards().find(a => a.key === "special");
-    const e = sp && awards.special ? ENTRIES.find(x => x.id === awards.special) : null;
-    $("pickState").textContent = sp ? `${sp.label}：${e ? "@" + e.author : "まだ選んでいません"}（選んだら「運営に送る」）` : "";
+    const sps = myAwards().filter(a => isSpKey(a.key));
+    const names = sps.map(a => { const e = awards[a.key] && ENTRIES.find(x => x.id === awards[a.key]); return e ? "@" + e.author : "まだ"; });
+    $("pickState").textContent = sps.length ? `主催特別賞 ${sps.filter(a => awards[a.key]).length}/${sps.length}：${names.join("・")}（選んだら「運営に送る」）` : "";
     $("slots").innerHTML = "";
     return;
   }
@@ -900,7 +919,7 @@ function myCommentTargets(){
   const g = ENTRIES.find(e => e.prize_key === "grand");
   t.push({key: "grand", label: "最優秀賞", e: g,
           note: "感想をひとこと。短い言葉や単語だけでも大丈夫です"});
-  for (const a of myAwards()) t.push({key: a.key, label: a.label, e: ENTRIES.find(x => x.prize_key === a.key),
+  for (const a of myAwards()) t.push({key: a.key, label: a.label, e: ENTRIES.find(x => x.prize_key === a.key || x.also_special === a.key),
           note: "選んだ理由を一言。短い言葉や単語だけでも大丈夫です"});
   return t;
 }
@@ -1187,6 +1206,7 @@ function setMode(m){
   $("resToggle").dataset.on = resultMode ? "1" : "0";
   $("resToggle").textContent = resultMode ? "選考の一覧に戻る" : "結果を見る";
   $("resultArea").hidden = !resultMode;
+  if (!resultMode) document.querySelector(".bar").style.display = "";   // 決まった結果の画面では下のバーを隠している
   $("status").style.display = resultMode ? "none" : "";   // 結果の画面では提出状況の表をたたむ（結果の上に出ると見づらい）
   $("voteToggle").dataset.on = voteMode ? "1" : "0";
   $("voteToggle").textContent = voteMode ? "選考の一覧に戻る" : VOTE_LABEL;
@@ -1264,7 +1284,7 @@ function renderStatus(rows){
   const key = round2 ? "b" : "a";
   const yet = who.filter(x => !x[key].done).map(x => x.j);
   // 点がそろっても主催の賞が残っていれば、見出しにも出す
-  const left = round2 ? list.filter(x => noPick.includes(x.j) && !x.a.done).flatMap(x => C.awards[x.j].map(w => w.label)) : [];
+  const left = round2 ? list.filter(x => noPick.includes(x.j) && !x.a.done).flatMap(x => { const r = get(x.j, "選出"); return C.awards[x.j].map(w => w.label).filter(l => !r || !(r.awards || []).includes(l)); }) : [];
   $("stHead").textContent = `${round2 ? "二次審査" : "一次審査"} ${who.length - yet.length} / ${who.length}人 送信済み`
     + (yet.length ? `　まだ：${yet.join("・")}` : left.length ? "" : "　全員そろいました！")
     + (left.length ? `／${left.join("・")}はまだ` : "");
@@ -1285,9 +1305,14 @@ loadStatus();
 const SLOTS = C.prizeSlots || {grand: 1, excellent: 3, honorable: 5};
 const PRIZE_LABEL = {grand: "最優秀賞", excellent: "優秀賞", honorable: "佳作", selected: "入選"};
 let resData = null;
-$("resToggle").hidden = !(isHost() && SEND_URL && HAS_POOL);
+// 賞が決まる（データに prize_key が入る）と、「結果を見る」はみんなに出る。中身は賞と作品だけで、点数・順位は出さない。
+// 主催は鍵があれば「点数つきで見る」に切り替えられる
+let resPoints = false;
+$("resToggle").hidden = !((isHost() && SEND_URL && HAS_POOL) || HAS_PRIZE);
 $("resToggle").onclick = () => setMode(resultMode ? "select" : "result");
 async function loadResult(){
+  if (HAS_PRIZE && !resPoints) return renderPublicResult();
+  document.querySelector(".bar").style.display = "";
   const box = $("resultArea"), hk = load("hostkey");
   if (!hk) {
     box.innerHTML = `<div class="rnote warn"><b>結果を見るには鍵が要ります</b><br>点数は非公表なので、運営から届いた「鍵つきのURL」で一度開いてください。そのあとは、この端末ならふつうの #host のURLでも見られます。</div>`;
@@ -1346,47 +1371,81 @@ function renderResult(){
   const d = resData, box = $("resultArea");
   if (!d) return;
   const t = tallyResult(d), all = JUDGES.length;
-  const sp = myAwards().find(a => a.key === "special");
-  const spId = awards.special, spSent = ((d.awards || {})[judge] || {})[sp ? sp.label : ""] || null;
+  // 主催特別賞は3枠（special・special2・special3）。1つの作品は1つの枠だけ
+  const sps = myAwards().filter(a => isSpKey(a.key));
+  const sent = (d.awards || {})[judge] || {};
+  const spOf = id => sps.find(a => awards[a.key] === id) || null;
   const rank = new Map(t.rows.map((r, i) => [r.e.id, i + 1]));
   const ptsLine = r => r.n === t.got.length ? `<b>${r.sum}pt</b>` : `<b>平均${r.avg.toFixed(2)}pt</b>（${r.n}人）`;
   const row = (r, tag, out) => {
-    const e = r.e, isSp = spId === e.id;
+    const e = r.e, s = spOf(e.id);
     return `<div class="rrow${out ? " out" : ""}" data-id="${e.id}">
       <div class="rk">${rank.get(e.id)}</div>
       <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
-      <div><div class="rau">${tag ? `<span class="rtag">${tag}</span>` : ""}${r.ichi.length ? `<span class="rtag ichi">イチオシ（${r.ichi.map(escapeHtml).join("・")}）</span>` : ""}${isSp ? `<span class="rtag sp">${sp.label}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
+      <div><div class="rau">${tag ? `<span class="rtag">${tag}</span>` : ""}${r.ichi.length ? `<span class="rtag ichi">イチオシ（${r.ichi.map(escapeHtml).join("・")}）</span>` : ""}${s ? `<span class="rtag sp">${s.label}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
         <div class="rpt">${ptsLine(r)}　${r.pts.map(([j, p]) => `${escapeHtml(j)} ${p ?? "—"}`).join("・")}</div></div>
-      <div class="racts">${sp ? `<button data-sp aria-pressed="${isSp}">${isSp ? sp.short + "にした" : sp.short + "にする"}</button>` : ""}</div>
+      <div class="racts">${sps.length ? `<button data-sp aria-pressed="${!!s}">${s ? s.short + "にした" : "特別賞にする"}</button>` : ""}</div>
     </div>`;
   };
   // 主催特別賞の目安（審査要領：入選以上を優先し、ほかの賞とかぶらないように）
-  const spRow = spId ? t.rows.find(r => r.e.id === spId) : null, spK = spId ? t.prize.get(spId) : null;
-  const spE = spId ? ENTRIES.find(x => x.id === spId) : null;
-  const spNote = !sp ? "" : !spId ? `${sp.label}はまだ選んでいません。下の一覧の「${sp.short}にする」で選べます（入選以上の作品を優先・ほかの賞とかぶらないように）`
-    : `${sp.label}：@${escapeHtml(spE ? spE.author : "?")}`
-      + (spK && spK !== "selected" ? `　<b>※${PRIZE_LABEL[spK]}とかぶっています</b>（審査要領では、かぶらないようにする）`
-         : spK === "selected" ? "（入選の作品）" : spRow ? "（同じ人の2作品目で外れた作品。審査要領では入選以上を優先）" : "（二次審査の候補でない作品。審査要領では入選以上を優先）")
-      + (spSent === spId ? "・送信済み" : "　<b>まだ送っていません。下の「運営に送る」を押してください</b>");
-  const tieHtml = t.ties.map(x => `<div class="rnote${x.done ? "" : " warn"}"><b>同点（${PRIZE_LABEL[x.k]}の枠の境目）</b>：@${escapeHtml(x.last.e.author)} と @${escapeHtml(x.next.e.author)} がどちらも ${x.last.sum}pt です。
-      ${x.done ? "上にする作品は決まっています。" : "審査要領では、同点で賞からあふれるときは主催が決めます。"}
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${[x.last, x.next].map(r =>
-        `<button class="mini" data-tie="${r.e.id}" data-other="${(r === x.last ? x.next : x.last).e.id}" aria-pressed="${tieOrder.includes(r.e.id)}">@${escapeHtml(r.e.author)} を${PRIZE_LABEL[x.k]}にする</button>`).join("")}</div></div>`).join("");
+  const spInfo = id => {
+    const k = t.prize.get(id);
+    return k && k !== "selected" ? `　<b>※${PRIZE_LABEL[k]}とかぶっています</b>（審査要領では、かぶらないようにする）`
+      : k === "selected" ? "（入選の作品）"
+      : t.rows.some(r => r.e.id === id) ? "（同じ人の2作品目で外れた作品。審査要領では入選以上を優先）"
+      : "（二次審査の候補でない作品。審査要領では入選以上を優先）";
+  };
+  const chosen = sps.filter(a => awards[a.key]);
+  const unsent = sps.some(a => (awards[a.key] || null) !== (sent[a.label] || null));
+  const spNote = !sps.length ? "" : `<b>主催特別賞 ${chosen.length} / ${sps.length}</b>`
+    + sps.map(a => {
+        const id = awards[a.key], e = id && ENTRIES.find(x => x.id === id);
+        return `<br>・${a.label}：${e ? "@" + escapeHtml(e.author) + spInfo(id) : "まだ選んでいません"}`;
+      }).join("")
+    + (chosen.length < sps.length ? `<br>下の一覧の「特別賞にする」で選べます（入選以上の作品を優先・ほかの賞とかぶらないように）。一覧にない作品は「選考の一覧に戻る」で、作品の「特別賞」ボタンから選べます` : "")
+    + (unsent ? `<br><b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>` : "<br>送信済み");
+  // 同点：どちらを上の賞にするか、2作品を並べて聞く
+  const tieHtml = t.ties.map(x => {
+    const place = x.k === "grand" ? "最優秀賞（1位）" : `${PRIZE_LABEL[x.k]}の最後の1枠`;
+    const card = r => {
+      const on = tieOrder.includes(r.e.id), other = (r === x.last ? x.next : x.last).e.id;
+      return `<div class="tiecard${on ? " on" : ""}">
+        <img src="${img(r.e.images[0], "small")}" alt="" loading="lazy" data-zoom="${r.e.id}">
+        <div class="rau"><a href="${r.e.url}" target="_blank" rel="noopener">@${escapeHtml(r.e.author)}</a>　${r.sum}pt</div>
+        <button type="button" data-tie="${r.e.id}" data-other="${other}" aria-pressed="${on}">${on ? "✓ " + PRIZE_LABEL[x.k] + "にしました" : "こちらを" + PRIZE_LABEL[x.k] + "にする"}</button>
+      </div>`;
+    };
+    return `<div class="rnote tie${x.done ? "" : " warn"}">
+      <b>同点です。${place}はどちらにしますか？</b>
+      <div class="hint">2作品とも ${x.last.sum}pt です。審査要領では、同点で賞からあふれるときは主催が決めます。選ばなかったほうは、その次の順になります。</div>
+      <div class="tiepick">${card(x.last)}${card(x.next)}</div>
+      ${x.done ? `<div class="hint">選びました。${tieOrder.join() !== (d.order || []).join() ? "<b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>" : "送信済み"}</div>` : ""}
+    </div>`;
+  }).join("");
   const now = new Date();
   box.innerHTML = `
-    <div class="rnote"><div class="rhead"><b>二次審査の結果（${t.got.length} / ${all}人の点）</b><button class="mini" id="resReload" type="button">最新にする</button></div>
+    ${tieHtml}
+    <div class="rnote"><div class="rhead"><b>二次審査の結果（${t.got.length} / ${all}人の点）</b><span>${HAS_PRIZE ? `<button class="mini" id="resPub" type="button">決まった結果に戻る</button> ` : ""}<button class="mini" id="resReload" type="button">最新にする</button></span></div>
       点数・順位は非公表です。この画面は人に見せないでください。${t.got.length < all ? `<br><b>まだ点が届いていない人がいます。そろうまで順位は変わります</b>` : ""}
       <br>${spNote}<br><span class="hint">${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} 時点・点の高い順（同じ点のときは表の順）</span></div>
-    ${tieHtml}
     ${t.groups.map(([k, list]) => `<h3>${PRIZE_LABEL[k]} ${list.length}</h3>` + list.map(r => row(r, PRIZE_LABEL[k])).join("")).join("")}
     ${t.dropped.length ? `<h3>同じ人の2作品目で外したもの ${t.dropped.length}</h3>` + t.dropped.map(r => row(r, "", true)).join("") : ""}`;
   $("resReload").onclick = loadResult;
+  if ($("resPub")) $("resPub").onclick = () => { resPoints = false; loadResult(); };
+  const zoom = id => { view = t.rows.map(r => r.e); openModal(view.findIndex(x => x.id === id)); };
+  box.querySelectorAll("[data-zoom]").forEach(el => el.onclick = () => zoom(el.dataset.zoom));
   box.querySelectorAll(".rrow").forEach(el => {
     const id = el.dataset.id;
-    el.querySelector("img").onclick = () => { view = t.rows.map(r => r.e); openModal(view.findIndex(x => x.id === id)); };
+    el.querySelector("img").onclick = () => zoom(id);
     const b = el.querySelector("[data-sp]");
     if (b) b.onclick = () => {
-      if (awards.special === id) delete awards.special; else awards.special = id;
+      const s = spOf(id);
+      if (s) delete awards[s.key];
+      else {
+        const free = sps.find(a => !awards[a.key]);
+        if (!free) { alertBar(`主催特別賞は${sps.length}つまでです。どれかの「${sps[0].short}にした」を押して外してから選んでください`); return; }
+        awards[free.key] = id;
+      }
       save("awards:" + judge, awards); renderResult(); renderBar();
     };
   });
@@ -1396,6 +1455,34 @@ function renderResult(){
     save("tieOrder", tieOrder); renderResult();
   });
   renderBar();
+}
+// 決まった結果（みんなの画面）。データの prize_key（tally_scores.js --apply で書き込む）だけで出す。点数・順位は出さない
+// 主催特別賞は prize_key が special・special2・special3。ほかの賞とかぶった作品は also_special にその枠が入る
+function renderPublicResult(){
+  const box = $("resultArea");
+  document.querySelector(".bar").style.display = "none";   // 結果の画面では選ぶ・送るものがない
+  const spLabel = "主催特別賞";
+  const lab = k => k === "special" ? spLabel : PRIZE_LABEL[k];
+  const spSlot = e => isSpKey(e.prize_key) ? e.prize_key : e.also_special || "";
+  const groups = ["grand", "excellent", "honorable", "special", "selected"].map(k =>
+    [k, k === "special" ? ENTRIES.filter(e => spSlot(e)).sort((a, b) => spSlot(a) < spSlot(b) ? -1 : 1)
+                        : ENTRIES.filter(e => e.prize_key === k)]).filter(([, l]) => l.length);
+  const shown = groups.flatMap(([, l]) => l);
+  const canPoints = isHost() && SEND_URL && load("hostkey");
+  const row = (e, k) => `<div class="rrow pub" data-id="${e.id}">
+      <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
+      <div><div class="rau"><span class="rtag${k === "special" ? " sp" : ""}">${lab(k)}</span>${k !== "special" && e.also_special ? `<span class="rtag sp">${spLabel}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
+        ${e.text ? `<div class="rpt">${escapeHtml(e.text)}</div>` : ""}</div>
+    </div>`;
+  box.innerHTML = `
+    <div class="rnote"><div class="rhead"><b>結果</b>${canPoints ? `<button class="mini" id="resPts" type="button">点数つきで見る（主催だけ）</button>` : ""}</div>
+      主催が決めた結果です。点数と順位は出しません。<br>発表は主催がします。主催の発表までは、外に出さないでください。
+      <div class="rcount">${groups.map(([k, l]) => lab(k) + " " + l.length).join("・")}</div></div>
+    ${groups.map(([k, l]) => `<h3>${lab(k)} ${l.length}</h3>` + l.map(e => row(e, k)).join("")).join("")}`;
+  if ($("resPts")) $("resPts").onclick = () => { resPoints = true; loadResult(); };
+  box.querySelectorAll(".rrow").forEach(el => {
+    el.querySelector("img").onclick = () => { view = shown; openModal(view.findIndex(x => x.id === el.dataset.id)); };
+  });
 }
 
 // ライト／ダークの切り替え
