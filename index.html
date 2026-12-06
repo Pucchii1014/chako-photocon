@@ -44,7 +44,31 @@ h1 .sub{font-family:'Zen Kaku Gothic New';font-weight:500;font-size:13px;color:v
 .cmtbtn{border:2px solid #7b4fd8;background:#7b4fd8;color:#fff;border-radius:999px;padding:5px 18px;font-size:13px;font-weight:900;white-space:nowrap}
 .cmtbtn[data-on="1"]{background:transparent;color:#7b4fd8}
 #commentArea{display:flex;flex-direction:column;gap:14px;max-width:920px;margin:0 auto}
-#commentArea[hidden],.grid[hidden]{display:none}
+#commentArea[hidden],.grid[hidden],#resultArea[hidden]{display:none}
+/* 結果（主催の画面だけ。点数は非公表なので、鍵つきで受け取り口から読む） */
+.resbtn{border:2px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 18px;font-size:13px;font-weight:900;white-space:nowrap}
+.resbtn[data-on="1"]{background:transparent;color:var(--ink)}
+#resultArea{display:flex;flex-direction:column;gap:14px;max-width:920px;margin:0 auto}
+#resultArea .rnote{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.7}
+#resultArea .rnote b{font-size:15px}
+#resultArea .rnote.warn{border:2px solid var(--rec)}
+#resultArea .rhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+#resultArea h3{font-size:16px;margin:6px 0 0}
+.rrow{display:grid;grid-template-columns:28px 88px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.rrow .rk{font-weight:900;font-size:16px;text-align:right;color:var(--muted)}
+.rrow img{width:88px;height:66px;object-fit:cover;border-radius:8px;background:#000;display:block;cursor:pointer}
+.rrow .rau{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.rrow .rau a{color:var(--ink)}
+.rrow .rpt{font-size:13px;color:var(--muted);margin-top:2px}
+.rrow .rpt b{color:var(--ink);font-size:15px}
+.rrow .rtag{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:900;margin-right:4px;background:var(--ink);color:var(--bg)}
+.rrow .rtag.ichi{background:#7b4fd8;color:#fff}
+.rrow .rtag.sp{background:#f2c14e;color:#3a2a00}
+.rrow .racts{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.rrow .racts button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;white-space:nowrap;color:var(--ink)}
+.rrow .racts button[aria-pressed="true"]{background:#f2c14e;border-color:#f2c14e;color:#3a2a00}
+.rrow.out{opacity:.65}
+@media (max-width:640px){.rrow{grid-template-columns:24px 64px 1fr;gap:8px;padding:8px}.rrow img{width:64px;height:48px}.rrow .racts{grid-column:2 / -1;flex-direction:row;justify-content:flex-start}}
 .cmt{display:grid;grid-template-columns:minmax(0,300px) 1fr;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow)}
 .cmt img{width:100%;border-radius:10px;display:block;background:#000}
 .cmt .clabel{font-weight:900;font-size:16px;color:#7b4fd8}
@@ -240,6 +264,7 @@ main{max-width:1600px;margin:0 auto;padding:18px 16px 120px}
       <div class="stamp" id="stamp"></div>
       <button class="votebtn" id="voteToggle" type="button" hidden>投票する</button>
       <button class="cmtbtn" id="cmtToggle" type="button" hidden>一言コメントを書く</button>
+      <button class="resbtn" id="resToggle" type="button" hidden>結果を見る</button>
       <div class="count" id="count">—</div>
     </div>
     <div class="ctrls">
@@ -278,6 +303,7 @@ main{max-width:1600px;margin:0 auto;padding:18px 16px 120px}
   </details>
   <div class="grid" id="grid"></div>
   <section id="commentArea" hidden></section>
+  <section id="resultArea" hidden></section>
   <p class="hint" id="empty" hidden>条件に合う作品がありません。</p>
 </main>
 
@@ -471,7 +497,10 @@ const img = (u, size) => u ? u + "?format=jpg&name=" + size : "";
 
 // 主催の画面（URLの最後が #host）は主催（C.hosts の最初の人）に決まっていて、審査員は選べない。
 // ふだんの画面の名前の一覧には主催を出さない（ほかの審査員がまちがえて選ばないように）【本人確認済 10/27】
-const HOST_MODE = location.hash === "#host";
+// 結果の鍵（ちゃこさんにだけ渡す）は #host-k=鍵 の形で来る。この端末に覚えて、アドレスからは消す（画面を見せたときに写らないように）
+const HOST_MODE = location.hash.startsWith("#host");
+const KEY_IN_URL = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1];
+if (HOST_MODE && KEY_IN_URL) { save("hostkey", KEY_IN_URL); history.replaceState(null, "", location.pathname + location.search + "#host"); }
 const HOST_JUDGE = (C.hosts || [])[0];
 const JUDGE_LIST = HOST_MODE ? [HOST_JUDGE] : JUDGES.filter(j => j !== HOST_JUDGE);
 let judge = HOST_MODE ? HOST_JUDGE : (JUDGE_LIST.includes(load("judge")) ? load("judge") : JUDGE_LIST[0]);
@@ -488,6 +517,9 @@ let voteMode = false;
 const HAS_PRIZE = ENTRIES.some(e => e.prize_key);
 let commentMode = false;
 let comments = load("comment:" + judge) || {};   // {prize_key: 本文}
+// 結果（主催の画面だけ）：同点で枠からあふれたとき、主催が上にした作品（審査要領「同点は主催の責任で判断」）
+let resultMode = false;
+let tieOrder = load("tieOrder") || [];            // [作品id, ...]（先にあるほど上）
 const curSel = () => voteMode ? votes : picks;
 const curMax = () => voteMode ? VOTE_MAX : (canPick() ? MAX_PICK : 0);
 const selKey = () => (voteMode ? VOTE_KEY : "picks:") + judge;
@@ -753,6 +785,13 @@ function renumber(){
 function alertBar(msg){ const s = $("pickState"); const old = s.textContent; s.textContent = msg; setTimeout(() => renderBar(), 2600); }
 
 function renderBar(){
+  if (resultMode) {
+    const sp = myAwards().find(a => a.key === "special");
+    const e = sp && awards.special ? ENTRIES.find(x => x.id === awards.special) : null;
+    $("pickState").textContent = sp ? `${sp.label}：${e ? "@" + e.author : "まだ選んでいません"}（選んだら「運営に送る」）` : "";
+    $("slots").innerHTML = "";
+    return;
+  }
   if (commentMode) {
     const t = myCommentTargets(), done = t.filter(x => x.e && (comments[x.key] || "").trim()).length;
     $("pickState").textContent = `一言コメント ${done} / ${t.length}（${judge}）`;
@@ -945,12 +984,16 @@ function exportText(){
         return `■ ${a.label}\n` + (e ? `@${e.author}　${e.url}` : "まだ選んでいません");
       }).join("\n")
     : "";
+  // 同点の判断（主催の画面の「結果」で上にした作品）。集計（tally_scores.js）が読む
+  const tie = isHost() && tieOrder.length
+    ? "\n\n■ 同点の順（上にした作品）\n" + tieOrder.map(id => { const e = ENTRIES.find(x => x.id === id); return e ? `@${e.author}　${e.url}` : ""; }).filter(Boolean).join("\n")
+    : "";
   // キープは自分の作業用。版が変わっても戻せるように末尾に付ける（主催に送るときは消してもよい）
-  const sec3 = keeps.length
+  const sec3 = tie + (keeps.length
     ? `\n\n■ キープ ${keeps.length}件（自分用の控え。送らなくても大丈夫です）\n`
       + keeps.map(id => { const e = ENTRIES.find(x => x.id === id); return e ? `・@${e.author}　${e.url}` : ""; })
              .filter(Boolean).join("\n")
-    : "";
+    : "");
   return head + "\n" + sec1 + sec2 + sec3;
 }
 // 書き出し欄に出しているもの。"verdict" のときは判定（コピーと送るで同じものを使う）
@@ -1093,6 +1136,7 @@ $("btnSend").onclick = async () => {
     save("sent:" + head, d.at);
     alertBar(`送りました（${d.at}）`);
     loadStatus();
+    if (resultMode) loadResult();
   } finally {
     btn.disabled = false; btn.textContent = "運営に送る";
   }
@@ -1138,7 +1182,12 @@ $("voteToggle").textContent = VOTE_LABEL;
 function setMode(m){
   voteMode = m === "vote";
   commentMode = m === "comment";
-  const special = voteMode || commentMode;
+  resultMode = m === "result";
+  const special = voteMode || commentMode || resultMode;
+  $("resToggle").dataset.on = resultMode ? "1" : "0";
+  $("resToggle").textContent = resultMode ? "選考の一覧に戻る" : "結果を見る";
+  $("resultArea").hidden = !resultMode;
+  $("status").style.display = resultMode ? "none" : "";   // 結果の画面では提出状況の表をたたむ（結果の上に出ると見づらい）
   $("voteToggle").dataset.on = voteMode ? "1" : "0";
   $("voteToggle").textContent = voteMode ? "選考の一覧に戻る" : VOTE_LABEL;
   $("cmtToggle").dataset.on = commentMode ? "1" : "0";
@@ -1147,13 +1196,14 @@ function setMode(m){
   $("btnRestore").hidden = special && !(voteMode && SCORE);
   $("filters").style.display = special ? "none" : "";
   $("fToggle").style.display = special ? "none" : "";
-  $("grid").hidden = commentMode;
+  $("grid").hidden = commentMode || resultMode;
   $("commentArea").hidden = !commentMode;
   $("exportBox").dataset.open = "0";
   shown = "";
   window.scrollTo(0, 0);
   render();
   if (commentMode) renderComments();
+  if (resultMode) loadResult();
 }
 $("voteToggle").onclick = () => setMode(voteMode ? "select" : "vote");
 // 一言コメント：賞が決まった（prize_key が入った）ときだけボタンが出る
@@ -1226,6 +1276,127 @@ function renderStatus(rows){
 }
 $("stReload").onclick = loadStatus;
 loadStatus();
+
+/* ---- 結果（主催の画面 #host だけ）----
+   4人の点（非公表）は公開のファイルに入れず、ちゃこさんの鍵で受け取り口（C.sendUrl?result=1）から読む。
+   決め方は審査要領（tally_scores.js と同じ）：点の高い順に最優秀・優秀。佳作はまずイチオシで優秀以上に入らなかった作品、
+   残りは点の高い順。入選は候補のうち賞・佳作に入らなかった作品。同じ人は1作品だけ（2作品目からは外して繰り上げ）。
+   同点で枠からあふれるときは主催が決める（「上にする」）。主催特別賞は入選以上を優先し、ほかの賞とかぶらないように */
+const SLOTS = C.prizeSlots || {grand: 1, excellent: 3, honorable: 5};
+const PRIZE_LABEL = {grand: "最優秀賞", excellent: "優秀賞", honorable: "佳作", selected: "入選"};
+let resData = null;
+$("resToggle").hidden = !(isHost() && SEND_URL && HAS_POOL);
+$("resToggle").onclick = () => setMode(resultMode ? "select" : "result");
+async function loadResult(){
+  const box = $("resultArea"), hk = load("hostkey");
+  if (!hk) {
+    box.innerHTML = `<div class="rnote warn"><b>結果を見るには鍵が要ります</b><br>点数は非公表なので、運営から届いた「鍵つきのURL」で一度開いてください。そのあとは、この端末ならふつうの #host のURLでも見られます。</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="rnote">結果を読んでいます…</div>`;
+  try {
+    const d = await (await fetch(SEND_URL + (SEND_URL.includes("?") ? "&" : "?") + "result=1&hk=" + encodeURIComponent(hk) + "&t=" + Date.now())).json();
+    if (!d || !d.ok) throw new Error(d && d.error || "読めませんでした");
+    resData = d;
+    renderResult();
+  } catch(err) {
+    box.innerHTML = `<div class="rnote warn"><b>結果を読めませんでした</b>（${escapeHtml(String(err.message || err))}）<br>少し待って、もう一度「結果を見る」を押してください。直らないときは運営に知らせてください。</div>`;
+  }
+}
+// 点を集めて賞を当てはめる（tally_scores.js と同じ順・同じ決め方）
+function tallyResult(d){
+  const got = JUDGES.filter(j => d.scores && d.scores[j]);
+  const ichiLabels = Object.values(AWARDS).flat().filter(a => a.needsPick).map(a => a.label);
+  const ichiOf = id => got.concat(JUDGES.filter(j => !got.includes(j)))
+    .filter(j => ichiLabels.some(l => ((d.awards || {})[j] || {})[l] === id));
+  const tieRank = id => { const i = tieOrder.indexOf(id); return i < 0 ? 1e9 : i; };
+  const rows = ENTRIES.filter(e => e.inPool).map(e => {
+    const pts = got.map(j => d.scores[j][e.id]).filter(x => typeof x === "number");
+    const sum = pts.reduce((a, b) => a + b, 0);
+    return {e, sum, n: pts.length, avg: pts.length ? sum / pts.length : 0, pts: got.map(j => [j, d.scores[j][e.id]]), ichi: ichiOf(e.id)};
+  }).sort((a, b) => b.avg - a.avg || tieRank(a.e.id) - tieRank(b.e.id) || b.n - a.n);
+  const key = r => (r.e.author || "").toLowerCase();
+  const won = new Map(), prize = new Map(), ties = [];
+  const take = (list, k, n) => {
+    const out = [];
+    for (const r of list) {
+      if (out.length >= n) break;
+      if (prize.has(r.e.id) || won.has(key(r))) continue;
+      out.push(r); prize.set(r.e.id, k); won.set(key(r), r.e);
+    }
+    return out;
+  };
+  // 枠の境目で同点：最後に入った作品と、次に入るはずだった作品が同じ点
+  const tieCheck = (k, chosen) => {
+    if (!chosen.length) return;
+    const last = chosen[chosen.length - 1];
+    const next = rows.find(r => !prize.has(r.e.id) && !won.has(key(r)));
+    if (next && next.avg === last.avg) ties.push({k, last, next, done: tieOrder.includes(last.e.id) || tieOrder.includes(next.e.id)});
+  };
+  const grand = take(rows, "grand", SLOTS.grand); tieCheck("grand", grand);
+  const exc = take(rows, "excellent", SLOTS.excellent); tieCheck("excellent", exc);
+  const hon1 = take(rows.filter(r => r.ichi.length && !prize.has(r.e.id)), "honorable", SLOTS.honorable);
+  const hon2 = take(rows, "honorable", SLOTS.honorable - hon1.length);
+  tieCheck("honorable", hon2.length ? hon2 : hon1);
+  const sel = take(rows, "selected", rows.length);
+  const dropped = rows.filter(r => !prize.has(r.e.id));
+  return {got, rows, prize, ties, groups: [["grand", grand], ["excellent", exc], ["honorable", hon1.concat(hon2)], ["selected", sel]], dropped};
+}
+function renderResult(){
+  const d = resData, box = $("resultArea");
+  if (!d) return;
+  const t = tallyResult(d), all = JUDGES.length;
+  const sp = myAwards().find(a => a.key === "special");
+  const spId = awards.special, spSent = ((d.awards || {})[judge] || {})[sp ? sp.label : ""] || null;
+  const rank = new Map(t.rows.map((r, i) => [r.e.id, i + 1]));
+  const ptsLine = r => r.n === t.got.length ? `<b>${r.sum}pt</b>` : `<b>平均${r.avg.toFixed(2)}pt</b>（${r.n}人）`;
+  const row = (r, tag, out) => {
+    const e = r.e, isSp = spId === e.id;
+    return `<div class="rrow${out ? " out" : ""}" data-id="${e.id}">
+      <div class="rk">${rank.get(e.id)}</div>
+      <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
+      <div><div class="rau">${tag ? `<span class="rtag">${tag}</span>` : ""}${r.ichi.length ? `<span class="rtag ichi">イチオシ（${r.ichi.map(escapeHtml).join("・")}）</span>` : ""}${isSp ? `<span class="rtag sp">${sp.label}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
+        <div class="rpt">${ptsLine(r)}　${r.pts.map(([j, p]) => `${escapeHtml(j)} ${p ?? "—"}`).join("・")}</div></div>
+      <div class="racts">${sp ? `<button data-sp aria-pressed="${isSp}">${isSp ? sp.short + "にした" : sp.short + "にする"}</button>` : ""}</div>
+    </div>`;
+  };
+  // 主催特別賞の目安（審査要領：入選以上を優先し、ほかの賞とかぶらないように）
+  const spRow = spId ? t.rows.find(r => r.e.id === spId) : null, spK = spId ? t.prize.get(spId) : null;
+  const spE = spId ? ENTRIES.find(x => x.id === spId) : null;
+  const spNote = !sp ? "" : !spId ? `${sp.label}はまだ選んでいません。下の一覧の「${sp.short}にする」で選べます（入選以上の作品を優先・ほかの賞とかぶらないように）`
+    : `${sp.label}：@${escapeHtml(spE ? spE.author : "?")}`
+      + (spK && spK !== "selected" ? `　<b>※${PRIZE_LABEL[spK]}とかぶっています</b>（審査要領では、かぶらないようにする）`
+         : spK === "selected" ? "（入選の作品）" : spRow ? "（同じ人の2作品目で外れた作品。審査要領では入選以上を優先）" : "（二次審査の候補でない作品。審査要領では入選以上を優先）")
+      + (spSent === spId ? "・送信済み" : "　<b>まだ送っていません。下の「運営に送る」を押してください</b>");
+  const tieHtml = t.ties.map(x => `<div class="rnote${x.done ? "" : " warn"}"><b>同点（${PRIZE_LABEL[x.k]}の枠の境目）</b>：@${escapeHtml(x.last.e.author)} と @${escapeHtml(x.next.e.author)} がどちらも ${x.last.sum}pt です。
+      ${x.done ? "上にする作品は決まっています。" : "審査要領では、同点で賞からあふれるときは主催が決めます。"}
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${[x.last, x.next].map(r =>
+        `<button class="mini" data-tie="${r.e.id}" data-other="${(r === x.last ? x.next : x.last).e.id}" aria-pressed="${tieOrder.includes(r.e.id)}">@${escapeHtml(r.e.author)} を${PRIZE_LABEL[x.k]}にする</button>`).join("")}</div></div>`).join("");
+  const now = new Date();
+  box.innerHTML = `
+    <div class="rnote"><div class="rhead"><b>二次審査の結果（${t.got.length} / ${all}人の点）</b><button class="mini" id="resReload" type="button">最新にする</button></div>
+      点数・順位は非公表です。この画面は人に見せないでください。${t.got.length < all ? `<br><b>まだ点が届いていない人がいます。そろうまで順位は変わります</b>` : ""}
+      <br>${spNote}<br><span class="hint">${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} 時点・点の高い順（同じ点のときは表の順）</span></div>
+    ${tieHtml}
+    ${t.groups.map(([k, list]) => `<h3>${PRIZE_LABEL[k]} ${list.length}</h3>` + list.map(r => row(r, PRIZE_LABEL[k])).join("")).join("")}
+    ${t.dropped.length ? `<h3>同じ人の2作品目で外したもの ${t.dropped.length}</h3>` + t.dropped.map(r => row(r, "", true)).join("") : ""}`;
+  $("resReload").onclick = loadResult;
+  box.querySelectorAll(".rrow").forEach(el => {
+    const id = el.dataset.id;
+    el.querySelector("img").onclick = () => { view = t.rows.map(r => r.e); openModal(view.findIndex(x => x.id === id)); };
+    const b = el.querySelector("[data-sp]");
+    if (b) b.onclick = () => {
+      if (awards.special === id) delete awards.special; else awards.special = id;
+      save("awards:" + judge, awards); renderResult(); renderBar();
+    };
+  });
+  box.querySelectorAll("[data-tie]").forEach(b => b.onclick = () => {
+    tieOrder = tieOrder.filter(x => x !== b.dataset.tie && x !== b.dataset.other);
+    if (b.getAttribute("aria-pressed") !== "true") tieOrder.unshift(b.dataset.tie);
+    save("tieOrder", tieOrder); renderResult();
+  });
+  renderBar();
+}
 
 // ライト／ダークの切り替え
 const isDark = () => (document.documentElement.dataset.theme
