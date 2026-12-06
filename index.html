@@ -91,6 +91,11 @@ h1 .sub{font-family:'Zen Kaku Gothic New';font-weight:500;font-size:13px;color:v
 .cmt .cau a{color:var(--muted)}
 .cmt textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);margin-top:8px;resize:vertical;font-size:14px;line-height:1.6}
 .cmt.empty{display:block;opacity:.7}
+#commentArea .rnote{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.7}
+#commentArea h3{font-size:16px;margin:6px 0 0}
+.ocmts{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ocmt{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.ocmt b{color:#7b4fd8;margin-right:8px}
 @media (max-width:640px){.cmt{grid-template-columns:1fr;padding:12px}.cmt img{max-height:38vh;object-fit:contain}}
 .ctrls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -629,7 +634,7 @@ judgeSel.onchange = () => {
   awards = load("awards:" + judge) || {};
   keeps = load("keeps:" + judge) || [];
   votes = load(VOTE_KEY + judge) || {};
-  comments = load("comment:" + judge) || {};
+  comments = loadComments();
   hostUI();
   if (commentMode) renderComments();
   render();
@@ -715,7 +720,7 @@ function render(){
     : (RV ? `最優秀賞の再投票：同点だった${view.length}作品のうち、最優秀賞にふさわしいと思うほうを1つ選んでください`
         : `投票の候補 ${view.length}件（審査員みんなが選んだ作品）。1位〜${VOTE_MAX}位を付けてください`);
   if (commentMode) $("count").textContent =
-    "一言コメント：書いた内容はこのブラウザに保存されます。終わったら下の「コピー」でテキストを取って、運営に送ってください";
+    "一言コメント：書いた内容はこのブラウザに保存されます。書いたら下の「運営に送る」を押してください";
   grid.querySelectorAll(".card").forEach(c => {
     const id = c.dataset.id;
     c.querySelector(".ph").onclick = () => { if (ENTRIES.find(x=>x.id===id).image_count) openModal(view.findIndex(x=>x.id===id)); };
@@ -837,7 +842,7 @@ function renderBar(){
   }
   if (commentMode) {
     const t = myCommentTargets(), done = t.filter(x => x.e && (comments[x.key] || "").trim()).length;
-    $("pickState").textContent = `一言コメント ${done} / ${t.length}（${judge}）`;
+    $("pickState").textContent = `一言コメント：${done}作品に書きました（${judge}）`;
     $("slots").innerHTML = "";
     return;
   }
@@ -936,42 +941,62 @@ document.addEventListener("keydown", ev => {
 });
 
 /* ---- 書き出し ---- */
-/* ---- 一言コメント ---- */
-// その審査員が書く欄：最優秀賞（全員）＋自分の担当の賞
+/* ---- 一言コメント ----
+   12/7 作り直し【本人確認済 12/7 ぷっちーさん：「賞が入ってる作品には全部コメントを書けるようにして、他の人が書いたコメントも全部一覧で見れるように。送ったら全部反映できるように」】
+   ・書く欄：賞が入った作品ぜんぶ（結果の画面と同じ順）。だれでも、書きたい作品にだけ書けばよい。イチオシの欄はなくした（イチオシ賞はないため）
+   ・保存は作品id ごと（前の形の「賞の名前ごと」に書いてあったものは、開いたときに作品id に移す）
+   ・「運営に送る」で届いたものを apply_comments.js がデータの comments に入れ、公開ページを上げ直すと、みんなの画面に出る
+   ・この端末にまだ書いていない作品は、送ってデータに入った自分のコメントで埋める（別の端末で開いて送り直しても消えないように） */
 function myCommentTargets(){
-  const t = [];
-  const g = ENTRIES.find(e => e.prize_key === "grand");
-  t.push({key: "grand", label: "最優秀賞", e: g,
-          note: "感想をひとこと。短い言葉や単語だけでも大丈夫です"});
-  for (const a of myAwards()) t.push({key: a.key, label: a.label, e: ENTRIES.find(x => x.prize_key === a.key || x.also_special === a.key),
-          note: "選んだ理由を一言。短い言葉や単語だけでも大丈夫です"});
-  return t;
+  return prizeGroups().flatMap(([k, l]) => l.map(e => ({key: e.id, e,
+    label: prizeLab(k) + (k !== "special" && e.also_special ? "・" + SP_LABEL : "")})));
 }
+function loadComments(){
+  const c = load("comment:" + judge) || {};
+  let moved = false;
+  for (const k of Object.keys(c)) {
+    if (ENTRIES.some(e => e.id === k)) continue;
+    const e = ENTRIES.find(x => x.prize_key === k || x.also_special === k);   // 前の形（賞の名前ごと）
+    if (e && !(e.id in c)) c[e.id] = c[k];
+    delete c[k]; moved = true;
+  }
+  for (const e of ENTRIES) {
+    const mine = (e.comments || []).find(x => x.judge === judge);
+    if (mine && !(e.id in c)) { c[e.id] = mine.text; moved = true; }
+  }
+  if (moved) save("comment:" + judge, c);
+  return c;
+}
+comments = loadComments();
 function renderComments(){
   const box = $("commentArea");
-  box.innerHTML = myCommentTargets().map(x => x.e ? `
+  const groups = prizeGroups();
+  box.innerHTML = `<div class="rnote">賞が入った作品に、ひとことコメントを書けます。書きたい作品にだけ書けば大丈夫です。短い言葉や単語だけでもかまいません。<br>
+      書いたら、いちばん下の「運営に送る」を押してください。<b>送ったコメントは、運営が取り込んだあと（毎日1時ごろ）にここと「結果を見る」に出て、審査員みんなが読めます。</b></div>`
+    + groups.map(([k, l]) => `<h3>${prizeLab(k)} ${l.length}</h3>` + l.map(e => {
+      const sent = (e.comments || []).find(x => x.judge === judge);
+      const mine = (comments[e.id] || "").trim();
+      const state = mine && (!sent || sent.text.trim() !== mine) ? `<div class="hint"><b>まだ送っていません</b></div>` : sent && mine ? `<div class="hint">送ったコメントが、みんなの画面に出ています</div>` : "";
+      return `
     <div class="cmt">
-      <img src="${img(x.e.images[0], "medium")}" alt="">
+      <img src="${img(e.images[0], "medium")}" alt="" loading="lazy">
       <div>
-        <div class="clabel">${x.label}</div>
-        <div class="cau">@${x.e.author}　<a href="${x.e.url}" target="_blank" rel="noopener">元のポストを開く ↗</a></div>
-        <div class="hint">${x.note}</div>
-        <textarea data-k="${x.key}" placeholder="ここに一言">${escapeHtml(comments[x.key] || "")}</textarea>
+        <div class="clabel">${prizeLab(k)}${k !== "special" && e.also_special ? "・" + SP_LABEL : ""}</div>
+        <div class="cau">@${escapeHtml(e.author)}　<a href="${e.url}" target="_blank" rel="noopener">元のポストを開く ↗</a></div>
+        <textarea data-k="${e.id}" placeholder="ここに一言（${escapeHtml(judge)}）">${escapeHtml(comments[e.id] || "")}</textarea>
+        ${state}
+        ${cmtList(e, judge)}
       </div>
-    </div>` : `
-    <div class="cmt empty">
-      <div class="clabel">${x.label}</div>
-      <div class="hint">まだ決まっていません。決まったらここに表示されます（賞が重なって選び直しになった場合など）</div>
-    </div>`).join("");
+    </div>`; }).join("")).join("");
   box.querySelectorAll("textarea").forEach(ta => ta.oninput = () => {
     comments[ta.dataset.k] = ta.value; save("comment:" + judge, comments); renderBar();
   });
   renderBar();
 }
 function commentText(){
-  return `【${judge}の一言コメント】\n` + myCommentTargets().map(x =>
-    `■ ${x.label}` + (x.e ? `　@${x.e.author}　${x.e.url}` : "（未定）") + "\n"
-    + ((comments[x.key] || "").trim() || "（まだ書いていません）")).join("\n\n");
+  const l = myCommentTargets().filter(x => (comments[x.key] || "").trim());
+  return `【${judge}の一言コメント】\n` + (l.length ? l.map(x =>
+    `■ ${x.label}　@${x.e.author}　${x.e.url}\n` + comments[x.key].trim()).join("\n\n") : "（まだ書いていません）");
 }
 
 // 投票の書き出しに使うコード（審査員ごとに違う6文字）。URLをDiscordに貼ると、プレビューで投稿者名が出て、
@@ -1486,21 +1511,32 @@ function renderResult(){
 }
 // 決まった結果（みんなの画面）。データの prize_key（tally_scores.js --apply で書き込む）だけで出す。点数・順位は出さない
 // 主催特別賞は prize_key が special・special2・special3。ほかの賞とかぶった作品は also_special にその枠が入る
+// 賞ごとのまとまり（結果の画面と一言コメントの画面で同じ順に並べる）
+// （画面を開いた直後に呼ばれても困らないよう、const ではなく function で書く）
+var SP_LABEL = "主催特別賞";
+function prizeLab(k){ return k === "special" ? "主催特別賞" : PRIZE_LABEL[k]; }
+function spSlot(e){ return isSpKey(e.prize_key) ? e.prize_key : e.also_special || ""; }
+function prizeGroups(){
+  return ["grand", "excellent", "honorable", "special", "selected"].map(k =>
+    [k, k === "special" ? ENTRIES.filter(e => spSlot(e)).sort((a, b) => spSlot(a) < spSlot(b) ? -1 : 1)
+                        : ENTRIES.filter(e => e.prize_key === k)]).filter(([, l]) => l.length);
+}
+// みんなの一言コメント（運営に送られたものを apply_comments.js がデータの comments に入れたもの）
+function cmtList(e, skipJudge){
+  const l = (e.comments || []).filter(c => c.judge !== skipJudge && (c.text || "").trim());
+  return l.length ? `<div class="ocmts">${l.map(c => `<div class="ocmt"><b>${escapeHtml(c.judge)}</b>${escapeHtml(c.text)}</div>`).join("")}</div>` : "";
+}
 function renderPublicResult(){
   const box = $("resultArea");
   document.querySelector(".bar").style.display = "none";   // 結果の画面では選ぶ・送るものがない
-  const spLabel = "主催特別賞";
-  const lab = k => k === "special" ? spLabel : PRIZE_LABEL[k];
-  const spSlot = e => isSpKey(e.prize_key) ? e.prize_key : e.also_special || "";
-  const groups = ["grand", "excellent", "honorable", "special", "selected"].map(k =>
-    [k, k === "special" ? ENTRIES.filter(e => spSlot(e)).sort((a, b) => spSlot(a) < spSlot(b) ? -1 : 1)
-                        : ENTRIES.filter(e => e.prize_key === k)]).filter(([, l]) => l.length);
+  const spLabel = SP_LABEL, lab = prizeLab;
+  const groups = prizeGroups();
   const shown = groups.flatMap(([, l]) => l);
   const canPoints = (isHost() || OP_MODE) && SEND_URL && resKey();
   const row = (e, k) => `<div class="rrow pub" data-id="${e.id}">
       <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
       <div><div class="rau"><span class="rtag${k === "special" ? " sp" : ""}">${lab(k)}</span>${k !== "special" && e.also_special ? `<span class="rtag sp">${spLabel}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
-        ${e.text ? `<div class="rpt">${escapeHtml(e.text)}</div>` : ""}</div>
+        ${e.text ? `<div class="rpt">${escapeHtml(e.text)}</div>` : ""}${cmtList(e)}</div>
     </div>`;
   box.innerHTML = `
     <div class="rnote"><div class="rhead"><b>結果</b>${canPoints ? `<button class="mini" id="resPts" type="button">点数つきで見る（${OP_MODE ? "運営" : "主催"}だけ）</button>` : ""}</div>
