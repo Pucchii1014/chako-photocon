@@ -424,8 +424,8 @@ const CONTEST = {
   maxPick: 10,
   noPick: ["ちゃこ"],                           // 一次審査で選ばない人（見る・キープ・担当の賞は使える）
   awards: {                                    // 選ぶ点数とは別に、その人だけが持つ賞。needsPick は選んだ作品の中から選ぶもの
-    // 主催特別賞は3枠【本人確認済 12/6 ぷっちーさん：ちゃこさんから「特別賞の枠を3枠に増やしてほしい」】。1つ目の名前は送った分と合わせるため「主催特別賞」のまま
-    "ちゃこ": [{key: "special", label: "主催特別賞", short: "特別賞"}, {key: "special2", label: "主催特別賞2", short: "特別賞2"}, {key: "special3", label: "主催特別賞3", short: "特別賞3"}],
+    // 主催特別賞は6枠【本人確認済 12/6 3枠→12/7 ぷっちーさん「訂正、特別賞なんだけど、6枠に引き上げてほしい」】。1つ目の名前は送った分と合わせるため「主催特別賞」のまま
+    "ちゃこ": [{key: "special", label: "主催特別賞", short: "特別賞"}, {key: "special2", label: "主催特別賞2", short: "特別賞2"}, {key: "special3", label: "主催特別賞3", short: "特別賞3"}, {key: "special4", label: "主催特別賞4", short: "特別賞4"}, {key: "special5", label: "主催特別賞5", short: "特別賞5"}, {key: "special6", label: "主催特別賞6", short: "特別賞6"}],
     "あきなき": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}],
     "相川お手上げ": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}],
     "ぷっちー": [{key: "ichioshi", label: "イチオシ", short: "イチオシ", needsPick: true}]
@@ -440,7 +440,7 @@ const CONTEST = {
   sendUrl: "https://script.google.com/macros/s/AKfycby9MHADAUoxvo08KyNHScgvqOByTVb-uTqcx0eDNaTZGhnQANOgNxt9WvCtbonS2kYQHA/exec",
   prizeSlots: {grand: 1, excellent: 3, honorable: 5},   // 最優秀・優秀・佳作の数
   excludeAccounts: ["GumuGoomy"],              // この人の投稿は審査外（主催）。審査員の応募の扱いは【未定】
-  prizes: "最優秀賞1（BOOTHギフト3000円）／優秀賞3（2000円）／佳作5（1000円）／主催特別賞3（12/6に1→3枠。金額は主催に確認）"
+  prizes: "最優秀賞1（BOOTHギフト3000円）／優秀賞3（2000円）／佳作5（1000円）／主催特別賞6（12/6に1→3枠、12/7に6枠。金額は主催に確認）"
 };
 if (typeof module !== "undefined") module.exports = CONTEST; else window.CONTEST = CONTEST;
 </script>
@@ -555,11 +555,30 @@ function toggleKeep(id){
   if ($("modal").dataset.open === "1") fillModal();
 }
 const myAwards = () => AWARDS[judge] || [];
-const isSpKey = k => /^special/.test(k || "");   // 主催特別賞の枠（special・special2・special3）
+const isSpKey = k => /^special/.test(k || "");   // 主催特別賞の枠（special・special2…special6）
+// 作品に出す「担当の賞」のボタン。主催特別賞は枠が多い（12/7 6枠）ので、1つの「特別賞」ボタンにまとめる（押すと空いている枠に入る）
+function awardBtnList(e){
+  const list = awardsFor(e), sps = list.filter(a => isSpKey(a.key));
+  const out = list.filter(a => !isSpKey(a.key)).map(a => ({key: a.key, short: a.short, label: a.label, on: awards[a.key] === e.id}));
+  if (sps.length) {
+    const cur = sps.find(a => awards[a.key] === e.id);
+    out.push({key: "special*", short: cur ? cur.short : "特別賞", label: cur ? cur.label : "主催特別賞", on: !!cur});
+  }
+  return out;
+}
 // この作品に出す「担当の賞」のボタン（イチオシなど needsPick の賞は、選んだ作品にだけ出す）
 function awardsFor(e){ return myAwards().filter(a => !a.needsPick || picks[e.id]); }
 function awardOf(e){ return myAwards().find(a => awards[a.key] === e.id) || null; }
 function toggleAward(key, id){
+  if (key === "special*") {   // まとめた「特別賞」ボタン：選んであれば外す、なければ空いている枠に入れる
+    const sps = myAwards().filter(a => isSpKey(a.key)), cur = sps.find(a => awards[a.key] === id);
+    if (cur) key = cur.key;
+    else {
+      const free = sps.find(a => !awards[a.key]);
+      if (!free) { alertBar(`主催特別賞は${sps.length}つまでです。どれかを外してから選んでください`); return; }
+      key = free.key;
+    }
+  }
   awards[key] = awards[key] === id ? undefined : id;
   if (!awards[key]) delete awards[key];
   // 同じ作品を2つの枠に入れない（主催特別賞が3枠あるため）
@@ -748,8 +767,8 @@ function card(e){
   const selRow = (isHost() && !voteMode && (e.selBy.length || e.awardBy.length)) ? `<div class="selrow">${
       e.selBy.length ? `<span class="sv">選出 ${e.selBy.length}票</span><span class="sw">${e.selBy.join("・")}</span>` : ""}${
       e.awardBy.map(a => `<span class="sa">${a.label.includes(a.judge) ? a.label : a.label + "・" + a.judge}</span>`).join("")}</div>` : "";
-  const awardBtns = e.image_count ? awardsFor(e).map(a =>
-      `<button data-aw="${a.key}" aria-pressed="${awards[a.key]===e.id}">${a.short}</button>`).join("") : "";
+  const awardBtns = e.image_count ? awardBtnList(e).map(a =>
+      `<button data-aw="${a.key}" aria-pressed="${a.on}">${a.short}</button>`).join("") : "";
   const awardRow = awardBtns ? `<div class="awrow"><span>担当の賞</span>${awardBtns}</div>` : "";
   const kept = isKept(e.id);
   const photo = e.image_count
@@ -883,9 +902,9 @@ function fillModal(){
   $("mMemo").value = p && !voteMode ? (p.memo || "") : "";
   $("mMemo").disabled = !p || voteMode;
   $("mMemo").placeholder = p ? "メモ（自分だけに見えます）" : "選ぶとメモを書けます";
-  const mA = voteMode ? [] : awardsFor(e);
+  const mA = voteMode ? [] : awardBtnList(e);
   $("mAwards").innerHTML = mA.length
-    ? `<span>担当の賞</span>` + mA.map(a => `<button data-aw="${a.key}" aria-pressed="${awards[a.key]===e.id}">${a.label}</button>`).join("")
+    ? `<span>担当の賞</span>` + mA.map(a => `<button data-aw="${a.key}" aria-pressed="${a.on}">${a.label}</button>`).join("")
     : "";
   if (voteMode && SCORE) $("mAwards").innerHTML = `<span>点数（キーの1〜9、0で10）</span><div class="scrow">${scoreBtns(e.id)}</div>`;
   $("mAwards").querySelectorAll("button[data-aw]").forEach(b => b.onclick = () => toggleAward(b.dataset.aw, e.id));
