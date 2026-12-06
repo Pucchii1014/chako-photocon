@@ -1323,6 +1323,7 @@ async function loadResult(){
     const d = await (await fetch(SEND_URL + (SEND_URL.includes("?") ? "&" : "?") + "result=1&hk=" + encodeURIComponent(hk) + "&t=" + Date.now())).json();
     if (!d || !d.ok) throw new Error(d && d.error || "読めませんでした");
     resData = d;
+    applySent(d);
     renderResult();
   } catch(err) {
     box.innerHTML = `<div class="rnote warn"><b>結果を読めませんでした</b>（${escapeHtml(String(err.message || err))}）<br>少し待って、もう一度「結果を見る」を押してください。直らないときは運営に知らせてください。</div>`;
@@ -1483,6 +1484,30 @@ function renderPublicResult(){
   box.querySelectorAll(".rrow").forEach(el => {
     el.querySelector("img").onclick = () => { view = shown; openModal(view.findIndex(x => x.id === el.dataset.id)); };
   });
+}
+
+/* ---- 前に送った内容の読み戻し（主催の画面・鍵があるときだけ）----
+   選んだ内容は端末のブラウザにしか残らないので、別の端末で開くと「まだ」に見え、そのまま送ると前の送信を上書きしてしまう。
+   その端末で初めて結果を読めたときに1回だけ、送った「担当の賞（主催特別賞）」と「同点の順」を受け取り口から戻す。
+   その端末にもう選んだものがあれば、そちらを優先して何もしない */
+function applySent(d){
+  if (load("synced") || !d || !d.ok) return false;
+  save("synced", true);
+  const sent = (d.awards || {})[judge] || {};
+  let n = 0;
+  if (!myAwards().some(a => awards[a.key])) {
+    myAwards().forEach(a => { if (sent[a.label] && ENTRIES.some(e => e.id === sent[a.label])) { awards[a.key] = sent[a.label]; n++; } });
+    if (n) save("awards:" + judge, awards);
+  }
+  let tie = false;
+  if (!tieOrder.length && (d.order || []).length) { tieOrder = d.order.slice(); save("tieOrder", tieOrder); tie = true; }
+  if (n || tie) alertBar(`前に送った内容（${[n ? "担当の賞" + n + "つ" : "", tie ? "同点の選択" : ""].filter(Boolean).join("・")}）を読み戻しました`);
+  return n > 0 || tie;
+}
+// 開いたとき（結果を見る前でも）に読み戻す。一覧の「特別賞」ボタンで選んでから送っても、前の分が消えないように
+if (isHost() && SEND_URL && load("hostkey") && !load("synced")) {
+  fetch(SEND_URL + (SEND_URL.includes("?") ? "&" : "?") + "result=1&hk=" + encodeURIComponent(load("hostkey")) + "&t=" + Date.now())
+    .then(r => r.json()).then(d => { if (applySent(d)) { render(); renderBar(); } }).catch(() => {});
 }
 
 // ライト／ダークの切り替え
