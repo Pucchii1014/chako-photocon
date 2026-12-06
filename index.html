@@ -517,6 +517,11 @@ const img = (u, size) => u ? u + "?format=jpg&name=" + size : "";
 const HOST_MODE = location.hash.startsWith("#host");
 const KEY_IN_URL = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1];
 if (HOST_MODE && KEY_IN_URL) { save("hostkey", KEY_IN_URL); history.replaceState(null, "", location.pathname + location.search + "#host"); }
+// 運営の画面（#op）：ぷっちーが見るだけの画面。提出状況と結果（点数つき）を見られるが、主催として選んだり送ったりはしない。
+// 鍵は主催と同じものを使うが、しまう場所（opkey）を分けて、この端末が主催の画面にならないようにする【本人確認済 12/7 ぷっちーさん】
+const OP_MODE = location.hash.startsWith("#op");
+if (OP_MODE && KEY_IN_URL) { save("opkey", KEY_IN_URL); history.replaceState(null, "", location.pathname + location.search + "#op"); }
+const resKey = () => OP_MODE ? load("opkey") : load("hostkey");
 const HOST_JUDGE = (C.hosts || [])[0];
 const JUDGE_LIST = HOST_MODE ? [HOST_JUDGE] : JUDGES.filter(j => j !== HOST_JUDGE);
 let judge = HOST_MODE ? HOST_JUDGE : (JUDGE_LIST.includes(load("judge")) ? load("judge") : JUDGE_LIST[0]);
@@ -1234,7 +1239,7 @@ $("cmtToggle").onclick = () => setMode(commentMode ? "select" : "comment");
    だれが送り終わったかを受け取り口（C.sendUrl?status=1）から読む。点数や選んだ作品は返ってこない */
 let stBusy = false;
 async function loadStatus(){
-  if (!isHost() || !SEND_URL || stBusy) return;
+  if ((!isHost() && !OP_MODE) || !SEND_URL || stBusy) return;
   stBusy = true;
   $("status").hidden = false;
   $("stReload").disabled = true; $("stReload").textContent = "読んでいます…";
@@ -1308,12 +1313,12 @@ let resData = null;
 // 賞が決まる（データに prize_key が入る）と、「結果を見る」はみんなに出る。中身は賞と作品だけで、点数・順位は出さない。
 // 主催は鍵があれば「点数つきで見る」に切り替えられる
 let resPoints = false;
-$("resToggle").hidden = !((isHost() && SEND_URL && HAS_POOL) || HAS_PRIZE);
+$("resToggle").hidden = !(((isHost() || OP_MODE) && SEND_URL && HAS_POOL) || HAS_PRIZE);
 $("resToggle").onclick = () => setMode(resultMode ? "select" : "result");
 async function loadResult(){
   if (HAS_PRIZE && !resPoints) return renderPublicResult();
-  document.querySelector(".bar").style.display = "";
-  const box = $("resultArea"), hk = load("hostkey");
+  document.querySelector(".bar").style.display = OP_MODE ? "none" : "";   // 運営の画面では選ぶ・送るものがない
+  const box = $("resultArea"), hk = resKey();
   if (!hk) {
     box.innerHTML = `<div class="rnote warn"><b>結果を見るには鍵が要ります</b><br>点数は非公表なので、運営から届いた「鍵つきのURL」で一度開いてください。そのあとは、この端末ならふつうの #host のURLでも見られます。</div>`;
     return;
@@ -1323,19 +1328,19 @@ async function loadResult(){
     const d = await (await fetch(SEND_URL + (SEND_URL.includes("?") ? "&" : "?") + "result=1&hk=" + encodeURIComponent(hk) + "&t=" + Date.now())).json();
     if (!d || !d.ok) throw new Error(d && d.error || "読めませんでした");
     resData = d;
-    applySent(d);
+    if (!OP_MODE) applySent(d);
     renderResult();
   } catch(err) {
     box.innerHTML = `<div class="rnote warn"><b>結果を読めませんでした</b>（${escapeHtml(String(err.message || err))}）<br>少し待って、もう一度「結果を見る」を押してください。直らないときは運営に知らせてください。</div>`;
   }
 }
 // 点を集めて賞を当てはめる（tally_scores.js と同じ順・同じ決め方）
-function tallyResult(d){
+function tallyResult(d, ord = ord){
   const got = JUDGES.filter(j => d.scores && d.scores[j]);
   const ichiLabels = Object.values(AWARDS).flat().filter(a => a.needsPick).map(a => a.label);
   const ichiOf = id => got.concat(JUDGES.filter(j => !got.includes(j)))
     .filter(j => ichiLabels.some(l => ((d.awards || {})[j] || {})[l] === id));
-  const tieRank = id => { const i = tieOrder.indexOf(id); return i < 0 ? 1e9 : i; };
+  const tieRank = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; };
   const rows = ENTRIES.filter(e => e.inPool).map(e => {
     const pts = got.map(j => d.scores[j][e.id]).filter(x => typeof x === "number");
     const sum = pts.reduce((a, b) => a + b, 0);
@@ -1357,7 +1362,7 @@ function tallyResult(d){
     if (!chosen.length) return;
     const last = chosen[chosen.length - 1];
     const next = rows.find(r => !prize.has(r.e.id) && !won.has(key(r)));
-    if (next && next.avg === last.avg) ties.push({k, last, next, done: tieOrder.includes(last.e.id) || tieOrder.includes(next.e.id)});
+    if (next && next.avg === last.avg) ties.push({k, last, next, done: ord.includes(last.e.id) || ord.includes(next.e.id)});
   };
   const grand = take(rows, "grand", SLOTS.grand); tieCheck("grand", grand);
   const exc = take(rows, "excellent", SLOTS.excellent); tieCheck("excellent", exc);
@@ -1371,11 +1376,14 @@ function tallyResult(d){
 function renderResult(){
   const d = resData, box = $("resultArea");
   if (!d) return;
-  const t = tallyResult(d), all = JUDGES.length;
+  // 運営の画面（#op）では、主催が送った同点の順・主催特別賞をそのまま見せる（ここでは変えられない）
+  const ord = OP_MODE ? (d.order || []) : tieOrder;
+  const t = tallyResult(d, ord), all = JUDGES.length;
   // 主催特別賞は3枠（special・special2・special3）。1つの作品は1つの枠だけ
-  const sps = myAwards().filter(a => isSpKey(a.key));
-  const sent = (d.awards || {})[judge] || {};
-  const spOf = id => sps.find(a => awards[a.key] === id) || null;
+  const sps = (OP_MODE ? AWARDS[HOST_JUDGE] || [] : myAwards()).filter(a => isSpKey(a.key));
+  const sent = (d.awards || {})[OP_MODE ? HOST_JUDGE : judge] || {};
+  const aw = OP_MODE ? Object.fromEntries(sps.filter(a => sent[a.label]).map(a => [a.key, sent[a.label]])) : awards;
+  const spOf = id => sps.find(a => aw[a.key] === id) || null;
   const rank = new Map(t.rows.map((r, i) => [r.e.id, i + 1]));
   const ptsLine = r => r.n === t.got.length ? `<b>${r.sum}pt</b>` : `<b>平均${r.avg.toFixed(2)}pt</b>（${r.n}人）`;
   const row = (r, tag, out) => {
@@ -1385,7 +1393,7 @@ function renderResult(){
       <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
       <div><div class="rau">${tag ? `<span class="rtag">${tag}</span>` : ""}${r.ichi.length ? `<span class="rtag ichi">イチオシ（${r.ichi.map(escapeHtml).join("・")}）</span>` : ""}${s ? `<span class="rtag sp">${s.label}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
         <div class="rpt">${ptsLine(r)}　${r.pts.map(([j, p]) => `${escapeHtml(j)} ${p ?? "—"}`).join("・")}</div></div>
-      <div class="racts">${sps.length ? `<button data-sp aria-pressed="${!!s}">${s ? s.short + "にした" : "特別賞にする"}</button>` : ""}</div>
+      <div class="racts">${sps.length && !OP_MODE ? `<button data-sp aria-pressed="${!!s}">${s ? s.short + "にした" : "特別賞にする"}</button>` : ""}</div>
     </div>`;
   };
   // 主催特別賞の目安（審査要領：入選以上を優先し、ほかの賞とかぶらないように）
@@ -1396,38 +1404,38 @@ function renderResult(){
       : t.rows.some(r => r.e.id === id) ? "（同じ人の2作品目で外れた作品。審査要領では入選以上を優先）"
       : "（二次審査の候補でない作品。審査要領では入選以上を優先）";
   };
-  const chosen = sps.filter(a => awards[a.key]);
-  const unsent = sps.some(a => (awards[a.key] || null) !== (sent[a.label] || null));
+  const chosen = sps.filter(a => aw[a.key]);
+  const unsent = !OP_MODE && sps.some(a => (aw[a.key] || null) !== (sent[a.label] || null));
   const spNote = !sps.length ? "" : `<b>主催特別賞 ${chosen.length} / ${sps.length}</b>`
     + sps.map(a => {
-        const id = awards[a.key], e = id && ENTRIES.find(x => x.id === id);
+        const id = aw[a.key], e = id && ENTRIES.find(x => x.id === id);
         return `<br>・${a.label}：${e ? "@" + escapeHtml(e.author) + spInfo(id) : "まだ選んでいません"}`;
       }).join("")
-    + (chosen.length < sps.length ? `<br>下の一覧の「特別賞にする」で選べます（入選以上の作品を優先・ほかの賞とかぶらないように）。一覧にない作品は「選考の一覧に戻る」で、作品の「特別賞」ボタンから選べます` : "")
-    + (unsent ? `<br><b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>` : "<br>送信済み");
+    + (chosen.length < sps.length && !OP_MODE ? `<br>下の一覧の「特別賞にする」で選べます（入選以上の作品を優先・ほかの賞とかぶらないように）。一覧にない作品は「選考の一覧に戻る」で、作品の「特別賞」ボタンから選べます` : "")
+    + (OP_MODE ? "<br>（ちゃこさんが送った内容です）" : unsent ? `<br><b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>` : "<br>送信済み");
   // 同点：どちらを上の賞にするか、2作品を並べて聞く
   const tieHtml = t.ties.map(x => {
     const place = x.k === "grand" ? "最優秀賞（1位）" : `${PRIZE_LABEL[x.k]}の最後の1枠`;
     const card = r => {
-      const on = tieOrder.includes(r.e.id), other = (r === x.last ? x.next : x.last).e.id;
+      const on = ord.includes(r.e.id), other = (r === x.last ? x.next : x.last).e.id;
       return `<div class="tiecard${on ? " on" : ""}">
         <img src="${img(r.e.images[0], "small")}" alt="" loading="lazy" data-zoom="${r.e.id}">
         <div class="rau"><a href="${r.e.url}" target="_blank" rel="noopener">@${escapeHtml(r.e.author)}</a>　${r.sum}pt</div>
-        <button type="button" data-tie="${r.e.id}" data-other="${other}" aria-pressed="${on}">${on ? "✓ " + PRIZE_LABEL[x.k] + "にしました" : "こちらを" + PRIZE_LABEL[x.k] + "にする"}</button>
+        ${OP_MODE ? `<div class="hint">${on ? "✓ 主催がこちらを選んで送りました" : ""}</div>` : ""}<button type="button"${OP_MODE ? " hidden" : ""} data-tie="${r.e.id}" data-other="${other}" aria-pressed="${on}">${on ? "✓ " + PRIZE_LABEL[x.k] + "にしました" : "こちらを" + PRIZE_LABEL[x.k] + "にする"}</button>
       </div>`;
     };
     return `<div class="rnote tie${x.done ? "" : " warn"}">
-      <b>同点です。${place}はどちらにしますか？</b>
+      <b>同点です。${place}はどちらにしますか？</b>${OP_MODE ? "（ちゃこさんが選ぶところ）" : ""}
       <div class="hint">2作品とも ${x.last.sum}pt です。審査要領では、同点で賞からあふれるときは主催が決めます。選ばなかったほうは、その次の順になります。</div>
       <div class="tiepick">${card(x.last)}${card(x.next)}</div>
-      ${x.done ? `<div class="hint">選びました。${tieOrder.join() !== (d.order || []).join() ? "<b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>" : "送信済み"}</div>` : ""}
+      ${OP_MODE ? (x.done ? "" : `<div class="hint"><b>ちゃこさんはまだ選んでいません</b></div>`) : x.done ? `<div class="hint">選びました。${tieOrder.join() !== (d.order || []).join() ? "<b>まだ送っていません。いちばん下の「運営に送る」を押してください</b>" : "送信済み"}</div>` : ""}
     </div>`;
   }).join("");
   const now = new Date();
   box.innerHTML = `
     ${tieHtml}
     <div class="rnote"><div class="rhead"><b>二次審査の結果（${t.got.length} / ${all}人の点）</b><span>${HAS_PRIZE ? `<button class="mini" id="resPub" type="button">決まった結果に戻る</button> ` : ""}<button class="mini" id="resReload" type="button">最新にする</button></span></div>
-      点数・順位は非公表です。この画面は人に見せないでください。${t.got.length < all ? `<br><b>まだ点が届いていない人がいます。そろうまで順位は変わります</b>` : ""}
+      ${OP_MODE ? "運営の画面（見るだけ）。ここで選んだり送ったりはできません。<br>" : ""}点数・順位は非公表です。この画面は人に見せないでください。${t.got.length < all ? `<br><b>まだ点が届いていない人がいます。そろうまで順位は変わります</b>` : ""}
       <br>${spNote}<br><span class="hint">${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")} 時点・点の高い順（同じ点のときは表の順）</span></div>
     ${t.groups.map(([k, list]) => `<h3>${PRIZE_LABEL[k]} ${list.length}</h3>` + list.map(r => row(r, PRIZE_LABEL[k])).join("")).join("")}
     ${t.dropped.length ? `<h3>同じ人の2作品目で外したもの ${t.dropped.length}</h3>` + t.dropped.map(r => row(r, "", true)).join("") : ""}`;
@@ -1443,7 +1451,7 @@ function renderResult(){
       const s = spOf(id);
       if (s) delete awards[s.key];
       else {
-        const free = sps.find(a => !awards[a.key]);
+        const free = sps.find(a => !aw[a.key]);
         if (!free) { alertBar(`主催特別賞は${sps.length}つまでです。どれかの「${sps[0].short}にした」を押して外してから選んでください`); return; }
         awards[free.key] = id;
       }
@@ -1469,14 +1477,14 @@ function renderPublicResult(){
     [k, k === "special" ? ENTRIES.filter(e => spSlot(e)).sort((a, b) => spSlot(a) < spSlot(b) ? -1 : 1)
                         : ENTRIES.filter(e => e.prize_key === k)]).filter(([, l]) => l.length);
   const shown = groups.flatMap(([, l]) => l);
-  const canPoints = isHost() && SEND_URL && load("hostkey");
+  const canPoints = (isHost() || OP_MODE) && SEND_URL && resKey();
   const row = (e, k) => `<div class="rrow pub" data-id="${e.id}">
       <img src="${img(e.images[0], "small")}" alt="" loading="lazy">
       <div><div class="rau"><span class="rtag${k === "special" ? " sp" : ""}">${lab(k)}</span>${k !== "special" && e.also_special ? `<span class="rtag sp">${spLabel}</span>` : ""}<a href="${e.url}" target="_blank" rel="noopener">@${escapeHtml(e.author)}</a></div>
         ${e.text ? `<div class="rpt">${escapeHtml(e.text)}</div>` : ""}</div>
     </div>`;
   box.innerHTML = `
-    <div class="rnote"><div class="rhead"><b>結果</b>${canPoints ? `<button class="mini" id="resPts" type="button">点数つきで見る（主催だけ）</button>` : ""}</div>
+    <div class="rnote"><div class="rhead"><b>結果</b>${canPoints ? `<button class="mini" id="resPts" type="button">点数つきで見る（${OP_MODE ? "運営" : "主催"}だけ）</button>` : ""}</div>
       主催が決めた結果です。点数と順位は出しません。<br>発表は主催がします。主催の発表までは、外に出さないでください。
       <div class="rcount">${groups.map(([k, l]) => lab(k) + " " + l.length).join("・")}</div></div>
     ${groups.map(([k, l]) => `<h3>${lab(k)} ${l.length}</h3>` + l.map(e => row(e, k)).join("")).join("")}`;
